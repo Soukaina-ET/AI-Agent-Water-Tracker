@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from src.agent import WaterIntakeAgent
-from src.database import get_intake_history, log_intake
+from src.database import get_intake_history, get_today_intake_summary, log_intake
 
 st.set_page_config(page_title="AI Water Tracker", page_icon="💧", layout="wide")
 
@@ -62,8 +62,15 @@ else:
     if st.sidebar.button("Enregistrer", type="primary", width="stretch"):
         with st.spinner("Analyse IA en cours..."):
             log_intake(user_id, intake)
+            today_summary = get_today_intake_summary(user_id)
             agent = WaterIntakeAgent()
-            st.session_state.last_feedback = agent.analyze_intake(intake)
+            st.session_state.last_feedback = agent.analyze_intake(
+                latest_intake_ml=intake,
+                total_today_ml=today_summary["total_ml"],
+                goal_ml=daily_goal,
+                entry_count=today_summary["entry_count"],
+                last_logged_at=today_summary["last_logged_at"],
+            )
         st.success("Donnees enregistrees avec succes.")
 
     if st.sidebar.button("Retour a l'accueil", width="stretch"):
@@ -82,15 +89,17 @@ else:
 
     history = get_intake_history(user_id)
     if history:
-        df = pd.DataFrame(history, columns=["Consommation (ml)", "Date"])
+        df = pd.DataFrame(history, columns=["Consommation (ml)", "Date", "Horodatage"])
         df["Date"] = pd.to_datetime(df["Date"])
+        df["Horodatage"] = pd.to_datetime(df["Horodatage"])
         df_chart = (
             df.groupby("Date", as_index=False)["Consommation (ml)"]
             .sum()
             .sort_values("Date")
         )
 
-        today_total = int(df_chart.iloc[-1]["Consommation (ml)"])
+        today_summary = get_today_intake_summary(user_id)
+        today_total = int(today_summary["total_ml"])
         avg_daily = float(df_chart["Consommation (ml)"].mean())
         best_day = int(df_chart["Consommation (ml)"].max())
         progress = min(today_total / daily_goal, 1.0) if daily_goal else 0.0
@@ -123,7 +132,7 @@ else:
                 <div class="card">
                     <strong>Statut du jour:</strong> {status}<br/>
                     <strong>Reste a boire:</strong> {remaining} ml<br/>
-                    <strong>Nombre d'entrees:</strong> {len(df)}<br/>
+                    <strong>Nombre d'entrees aujourd'hui:</strong> {today_summary["entry_count"]}<br/>
                     <strong>Jours suivis:</strong> {len(df_chart)}
                 </div>
                 """,
@@ -131,8 +140,10 @@ else:
             )
 
         st.markdown("### Detail des entrees")
-        df_display = df.sort_values("Date", ascending=False).copy()
+        df_display = df.sort_values("Horodatage", ascending=False).copy()
         df_display["Date"] = df_display["Date"].dt.strftime("%Y-%m-%d")
+        df_display["Heure"] = df_display["Horodatage"].dt.strftime("%H:%M")
+        df_display = df_display[["Consommation (ml)", "Date", "Heure"]]
         st.dataframe(df_display, width="stretch", hide_index=True)
     else:
         st.info("Aucune donnee enregistree pour cet utilisateur. Commencez par saisir votre consommation.")

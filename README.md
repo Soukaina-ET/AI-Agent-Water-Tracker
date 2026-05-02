@@ -2,7 +2,7 @@
 
 Application de suivi d'hydratation avec interface Streamlit, API FastAPI, stockage SQLite et analyse IA via LangChain connecte a Hugging Face.
 
-Le projet permet d'enregistrer la quantite d'eau bue par utilisateur, de visualiser l'evolution journaliere, et d'obtenir un retour IA simple et actionnable sur le niveau d'hydratation.
+Le projet permet d'enregistrer la quantite d'eau bue par utilisateur, de visualiser l'evolution journaliere, et d'obtenir un retour IA simple et actionnable sur le niveau d'hydratation. L'agent ne raisonne plus seulement sur la derniere saisie : il tient compte du total bu dans la journee, du nombre d'entrees, de la derniere prise et du moment de la journee pour produire un suivi plus precis.
 
 ## Apercu
 
@@ -20,6 +20,9 @@ Le projet permet d'enregistrer la quantite d'eau bue par utilisateur, de visuali
 - Historique stocke dans une base SQLite locale
 - Tableau de bord Streamlit avec indicateurs, progression et courbe journaliere
 - Analyse IA en francais avec conseil pratique
+- Suivi quasi temps reel base sur le total bu dans la journee
+- Conseils adaptes au matin, midi, apres-midi ou soir
+- Prise en compte du nombre d'entrees et de la derniere prise
 - API REST FastAPI pour journaliser les entrees et recuperer l'historique
 - Journalisation simple des actions dans `app.log`
 
@@ -45,8 +48,9 @@ Flux general :
 
 1. L'utilisateur saisit une quantite d'eau dans le dashboard.
 2. La consommation est enregistree dans SQLite.
-3. L'agent IA genere une analyse courte en francais.
-4. Le dashboard affiche l'historique, les KPI et le retour IA.
+3. L'agent IA recupere le contexte du jour : total cumule, objectif, nombre d'entrees et dernier horodatage.
+4. L'agent IA genere une analyse courte en francais adaptee a la progression reelle de la journee.
+5. Le dashboard affiche l'historique, les KPI et le retour IA.
 
 ## Stack technique
 
@@ -190,6 +194,7 @@ Le dashboard Streamlit propose :
 - une visualisation journaliere
 - un tableau des entrees enregistrees
 - une carte avec le dernier conseil IA
+- l'heure des saisies pour mieux suivre la journee
 
 ## Analyse IA
 
@@ -199,9 +204,13 @@ Il :
 
 - charge les variables d'environnement
 - initialise un client LangChain compatible OpenAI
+- recupere le total bu dans la journee, la derniere prise, le nombre d'entrees et le moment de la journee
+- calcule un contexte metier avant l'appel au modele
 - envoie les messages au routeur Hugging Face
 - recupere une reponse en francais naturel
-- retourne un bilan bref avec recommendation pratique
+- retourne un bilan bref avec recommendation pratique et contextualisee
+
+L'application n'utilise pas encore de RAG documentaire. Le comportement de l'agent repose ici sur les donnees metier de la base SQLite et sur un contexte temps reel injecte dans le prompt.
 
 ## Base de donnees
 
@@ -213,8 +222,9 @@ La table `water_intake` contient :
 - `user_id`
 - `intake_ml`
 - `date`
+- `created_at`
 
-Le schema est cree automatiquement au demarrage via `create_tables()`.
+Le schema est cree automatiquement au demarrage via `create_tables()`. Une migration legere ajoute `created_at` pour permettre a l'agent de raisonner sur le moment de la journee et sur la derniere entree enregistree.
 
 ## Journalisation
 
